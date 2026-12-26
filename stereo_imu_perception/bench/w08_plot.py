@@ -44,6 +44,74 @@ def main() -> int:
     for r in rows:
         r["t_s"] = (r["host_tx_ns"] - t0_ns) / 1.0e9
 
+    if summary.get("mode") == "replay_csv":
+        fig, axes = plt.subplots(2, 1, figsize=(10.5, 6.6), dpi=135)
+        ax = axes[0]
+        test_acc = [r for r in rows if r["segment"] == "test" and r["has_pred"] and r["status"] == "accepted"]
+        test_rej = [r for r in rows if r["segment"] == "test" and r["has_pred"] and r["status"] != "accepted"]
+        ax.plot([r["t_s"] for r in test_acc], [r["res_fixed_ms"] for r in test_acc],
+                color="#dc2626", lw=1.5, label="Fixed offset residual (median of train)")
+        ax.plot([r["t_s"] for r in test_acc], [r["res_linear_ms"] for r in test_acc],
+                color="#2563eb", lw=1.3, label="Linear fit residual (a*board + b)")
+        if test_rej:
+            ax.scatter([r["t_s"] for r in test_rej], [r["res_linear_ms"] for r in test_rej],
+                       color="#f59e0b", marker="x", s=24, zorder=4, label=f"Rejected RTT outliers ({len(test_rej)})")
+        ax.axhline(0.0, color="#64748b", lw=0.8, ls="--")
+        e1f = summary["heldout_errors"]["gen1_fixed"]
+        e1l = summary["heldout_errors"]["gen1_linear"]
+        m1 = summary["models"]["gen1"]
+        ax.set_title(
+            f"Live Cross-Clock Held-Out Test (Host vs i.MX6ULL CLOCK_MONOTONIC | "
+            f"fit drift={m1['drift_ppm']:+.2f} ppm, inliers={m1['inlier_count']}/{m1['samples_in_window']})",
+            fontsize=10.0,
+        )
+        ax.set_ylabel("Residual (ms)")
+        ax.set_xlabel("Host Elapsed Time (s)")
+        ax.set_ylim(-0.9, 9.8)
+        ax.grid(alpha=0.25)
+        ax.legend(loc="upper left", fontsize=8.3)
+        ax.text(
+            0.015, 0.56,
+            f"Accepted N={e1l['count']}\n"
+            f"Fixed  P99={e1f['p99_ms']:.3f} ms | Max={e1f['max_ms']:.3f} ms\n"
+            f"Linear P99={e1l['p99_ms']:.3f} ms | Max={e1l['max_ms']:.3f} ms",
+            transform=ax.transAxes, ha="left", va="center", fontsize=8.3,
+            bbox=dict(boxstyle="round,pad=0.35", facecolor="#f8fafc", edgecolor="#cbd5e1"),
+        )
+
+        ax = axes[1]
+        acc = [r for r in rows if r["status"] == "accepted"]
+        r_max = [r for r in rows if r["status"] == "rtt_exceeds_max"]
+        r_spk = [r for r in rows if r["status"] == "rtt_outlier_spike"]
+        r_res = [r for r in rows if r["status"] == "residual_outlier"]
+        ax.scatter([r["t_s"] for r in acc], [r["rtt_ms"] for r in acc],
+                   s=10, color="#2563eb", alpha=0.65, label=f"Accepted ({len(acc)})")
+        if r_spk:
+            ax.scatter([r["t_s"] for r in r_spk], [r["rtt_ms"] for r in r_spk],
+                       s=24, color="#f59e0b", marker="^", label=f"MAD RTT spike ({len(r_spk)})")
+        if r_res:
+            ax.scatter([r["t_s"] for r in r_res], [r["rtt_ms"] for r in r_res],
+                       s=28, color="#a855f7", marker="D", label=f"Residual outlier ({len(r_res)})")
+        if r_max:
+            ax.scatter([r["t_s"] for r in r_max], [r["rtt_ms"] for r in r_max],
+                       s=24, color="#dc2626", marker="x", label=f"RTT > max cap ({len(r_max)})")
+        thr_ms = m1["rtt_threshold_us"] / 1000.0
+        ax.axhline(thr_ms, color="#f59e0b", lw=1.0, ls="--", label=f"Adaptive threshold ({thr_ms:.2f} ms)")
+        ax.set_yscale("log")
+        ax.set_ylim(0.32, 1.85)
+        ax.set_title("Live Ethernet UDP Round-Trip Time (RTT) & Outlier Filtering", fontsize=10.0)
+        ax.set_ylabel("RTT (ms, log scale)")
+        ax.set_xlabel("Host Elapsed Time (s)")
+        ax.grid(alpha=0.25, which="both")
+        ax.legend(loc="upper right", fontsize=8.0, ncol=3, framealpha=0.95)
+
+        fig.tight_layout()
+        os.makedirs(os.path.dirname(args.out_png), exist_ok=True)
+        fig.savefig(args.out_png)
+        plt.close(fig)
+        print(f"[SAVED] {args.out_png}")
+        return 0
+
     fig, axes = plt.subplots(3, 1, figsize=(10.5, 8.6), dpi=135)
 
     # Panel 1: Gen 1 independent held-out test segment residuals

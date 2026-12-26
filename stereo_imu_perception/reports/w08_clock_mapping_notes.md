@@ -50,7 +50,28 @@
 - 统计汇总：`generation_resets=1`、`backward_mcu_resets=0`、训练期 `rejected_rtt_max=15`、`rejected_rtt_outlier=10`、`rejected_residual_outlier=0`（对称/单向非对称长 RTT 均已被自适应 RTT 阈值前置拦下）；`gen1_test_rtt_rejected=61`、`gen2_test_rtt_rejected=36`。
 - 残差对比图已生成于本地 `data/runs/w08_clock/w08_clock_residuals.png`（已 `.gitignore`），包含 Gen 1 留出残差、Gen 2 复位重拟合与留出残差、以及全时段 RTT 过滤散点图（对数轴）。
 
-## 4. 结论与诚实边界
+## 4. 实机实验：Windows 主机 QPC ↔ ATK-ALPHA i.MX6ULL `CLOCK_MONOTONIC`（180 s 以太网 UDP）
 
-- **已证实**：中心化 `long double` 线性映射在存在长 RTT 尖峰、非对称延迟与大基线时间戳（`10^12–10^13 ns`）下能稳定还原晶振频偏（误差 `<0.2 ppm`）；独立留出段 P99 残差较固定偏移降低约 **93–407 倍**；`generation` 递增与同代时间回跳均能安全隔离并完成复位重拟合。
-- **尚未验证**：本报告数值来自**受控仿真**，不能代表真实晶振温漂、USB/UART 调度抖动或 GD32/i.MX6ULL 实机跨时钟精度；后续把网线接到 `以太网 2` 抓取真实 i.MX6ULL `ICM-20608` 双向 RTT 探测流（或接通 GD32）后，直接运行 `w08_clock_replay --input-csv` 即可得到实机对比曲线。
+- 新增轻量级板端回显端 [w08_udp_ts_echo.c](file:///e:/job/stereo_imu_perception/sync/src/w08_udp_ts_echo.c)（Linaro GCC 4.9.4 `-std=c99 -O2 -Wall -Wextra -Werror` 零警告，`13,143 B`）与主机端探测脚本 [w08_udp_clock_probe.py](file:///e:/job/stereo_imu_perception/bench/w08_udp_clock_probe.py)。
+- **工程避坑与安全边界**：
+  - 探测脚本先自测时钟粒度：Windows Python 3.12 下 `time.monotonic_ns()` 粒度粗糙（`2,000` 次循环未跳变，`min_step=-1`），改用 **`time.perf_counter_ns()`（QPC，`min_step=100 ns`）**；
+  - `w08_udp_ts_echo` 仅部署到开发板纯内存 `/tmp`（只读根文件系统与 Flash 零写入），运行结束后自动停止并清理 `/tmp` 临时文件，未触碰 `edge_ota_gateway` / `edge_av_terminal`。
+- **实机采样**：`180 s` @ `5 Hz`（`900/900` 零超时，以太网 `100 Mbps` 直连，`169.254.63.36 ↔ 169.254.213.175:9208`）：
+  - RTT 实测：`min=368.6 μs`、`P50=471.7 μs`、`P99=792.5 μs`、`max=1,235.4 μs`。
+- **冻结模型独立留出评估**（前 `40%` = `360` 点 / `~72 s` 训练 → 冻结模型 → 后 `60%` = `540` 点 / `~108 s` 独立测试，`w08_clock_replay.cpp` 同步修复了 Windows CSV 末尾 `\r` 剥离）：
+  - 拟合斜率 **`1.000061016092`**（相对频偏 **`+61.02 ppm`**，训练内点 `353/360`，自适应 RTT 阈值 `679.85 μs`，训练 RTT 中位数 `479.85 μs`）。
+  - 测试段拦下 `17` 个 RTT 尖峰，接受 **`N=523`**（`gen1_test_rtt_rejected=17`，训练期 `rejected_rtt_outlier=7`）：
+
+| 测试段 | 拟合方法 | `N` | Mean (ms) | RMSE (ms) | P50 (ms) | P95 (ms) | **P99 (ms)** | **Max (ms)** |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| 实机留出段（`72–180 s`） | 固定偏移（训练集中位数） | 523 | 5.4164 | 5.7370 | 5.4375 | 8.3730 | **8.6463** | **8.7193** |
+| 实机留出段（`72–180 s`） | **线性拟合（`a × board + b`）** | 523 | 0.0221 | 0.0273 | 0.0202 | 0.0472 | **0.0728** | **0.1197** |
+
+- **实机物理意义**：两台物理机器的相对频偏达 **`+61.02 ppm`（约 `3.66 ms/min`）**——若只用固定偏移，仅 **`~82 s`** 就会漂出 `5 ms` 配对窗口；线性拟合将独立留出段 P99 残差压至 **`0.0728 ms`**（较固定偏移降低约 **118.8 倍**）。
+- 实机残差对比图已生成于本地 `data/runs/w08_clock/w08_live_imx6ull_residuals.png`（已 `.gitignore`）。
+
+## 5. 结论与诚实边界
+
+- **已证实**：中心化 `long double` 线性映射在**受控仿真**（双代复位 + 大幅长 RTT + 非对称延迟）和**实机以太网 UDP**（主机 QPC ↔ ATK-ALPHA i.MX6ULL `CLOCK_MONOTONIC`，`+61.02 ppm` 相对晶振频偏）两条链路上均能稳定拟合斜率并显著消除线性漂移。
+- **尚未验证**：本轮实机测试覆盖的是主机与 i.MX6ULL Linux 间 UDP 跨时钟映射（未包含板端 `gen 1→2` 物理重启重拟合、UART/SPI 路径或 GD32 外触发脉冲），也不代表相机物理曝光同步精度。
+- 注：`live_summary.json` 中 `drift1_injected_ppm`/`drift2_injected_ppm` 为 CLI 默认占位字段，在 `replay_csv` 模式下不代表实机真值。

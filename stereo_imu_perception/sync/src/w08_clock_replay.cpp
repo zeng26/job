@@ -166,6 +166,9 @@ std::vector<TraceRow> load_csv(const std::string& path, double train_ratio) {
     std::string line;
     bool first = true;
     while (std::getline(ifs, line)) {
+        while (!line.empty() && (line.back() == '\r' || line.back() == '\n')) {
+            line.pop_back();
+        }
         if (line.empty()) continue;
         if (first && line.find("generation") != std::string::npos) {
             first = false;
