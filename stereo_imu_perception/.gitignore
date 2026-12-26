@@ -1,6 +1,9 @@
 # Build outputs
 build/
 build-arm/
+ros2_ws/build/
+ros2_ws/install/
+ros2_ws/log/
 *.o
 *.a
 *.so

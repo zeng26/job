@@ -1,0 +1,58 @@
+# Deterministic lossless QoS overrides for W11 rosbag2 record & play.
+# Keeps sensor queues deep (512) and reliable so DDS never drops frames during
+# high-bandwidth 640x480 bgr8 replay or disk flushes.
+# (W17 separately evaluates BEST_EFFORT vs RELIABLE and shallow queues.)
+
+/stereo/left/image_raw:
+  history: keep_last
+  depth: 512
+  reliability: reliable
+  durability: volatile
+
+/stereo/left/camera_info:
+  history: keep_last
+  depth: 512
+  reliability: reliable
+  durability: volatile
+
+/stereo/left/meta:
+  history: keep_last
+  depth: 512
+  reliability: reliable
+  durability: volatile
+
+/stereo/right/image_raw:
+  history: keep_last
+  depth: 512
+  reliability: reliable
+  durability: volatile
+
+/stereo/right/camera_info:
+  history: keep_last
+  depth: 512
+  reliability: reliable
+  durability: volatile
+
+/stereo/right/meta:
+  history: keep_last
+  depth: 512
+  reliability: reliable
+  durability: volatile
+
+/imu/data_raw:
+  history: keep_last
+  depth: 512
+  reliability: reliable
+  durability: volatile
+
+/tf_static:
+  history: keep_last
+  depth: 1
+  reliability: reliable
+  durability: transient_local
+
+/diagnostics:
+  history: keep_last
+  depth: 64
+  reliability: reliable
+  durability: volatile
