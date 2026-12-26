@@ -1,0 +1,35 @@
+# Build outputs
+build/
+build-arm/
+*.o
+*.a
+*.so
+*.ko
+*.out
+*.elf
+
+# Runtime data & large media (keep raw runs out of git)
+data/runs/
+*.mjpgpack
+*.bag
+*.db3
+*.mp4
+*.avi
+*.mkv
+*.pcap
+*.log
+*.tmp
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+
+# IDE / OS
+.vscode/
+.idea/
+*.swp
+*~
+.DS_Store
+Thumbs.db
