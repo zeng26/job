@@ -1,0 +1,21 @@
+# Whitelist-first top-level .gitignore for zeng26/job
+# Ignore everything by default so archives, resumes, toolchains,
+# workstation dumps, recordings, and build outputs are NEVER committed by accident.
+/*
+
+# Explicitly tracked top-level files
+!/.gitignore
+!/.gitattributes
+!/README.md
+!/机器人感知系统_24周学习与项目计划_笔记本适配版.md
+
+# Explicitly tracked project directories (nested .gitignore rules still apply)
+!/stereo_imu_perception/
+
+# Always ignore nested git backups or accidental secrets/artifacts
+.git.bak/
+*.env
+*.pem
+*.key
+id_rsa*
+id_ed25519*
