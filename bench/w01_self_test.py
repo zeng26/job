@@ -144,6 +144,7 @@ def test_corrupt_pack_rejected(tmp: str) -> None:
         (5, 0x2000 | V4L2_BUF_FLAG_ERROR, good, 614400, None),  # v4l2_error_flag
         (6, 0x2000, good, 100, None),               # bytes_overflow
         (7, 0x2000, good, 614400, 0xDEADBEEF),      # crc_bad
+        (8, 0x2000, good + good, 614400, None),     # concatenated multi-frame JPEG
     ]
     pack_path = os.path.join(tmp, "bad.mjpgpack")
     write_pack(pack_path, records)
@@ -163,8 +164,9 @@ def test_corrupt_pack_rejected(tmp: str) -> None:
     res = run_analyzer(csv_path, out_dir, pack_path, min_ratio=0.95)
     assert res.returncode != 0, "Expected non-zero FAIL on corrupt pack"
     pa = json.load(open(os.path.join(out_dir, "summary.json"), encoding="utf-8"))["pack_audit"]
-    assert pa["records"] == 8, pa
+    assert pa["records"] == 9, pa
     assert pa["valid_decoded"] == 1, pa
+    assert pa["multi_frame_buffers"] == 1, pa
     assert pa["bad_soi"] == 1, pa
     assert pa["bad_eoi"] == 2, pa
     assert pa["wrong_dimensions"] == 1, pa

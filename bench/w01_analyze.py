@@ -104,10 +104,12 @@ def audit_pack(pack_path: str, exp_w: int, exp_h: int, exp_fmt: str) -> Dict:
         "bytes_overflow": 0,
         "bad_soi": 0,
         "bad_eoi": 0,
+        "multi_frame_buffers": 0,
         "decode_fail": 0,
         "wrong_dimensions": 0,
         "bad_yuyv_size": 0,
         "valid_decoded": 0,
+        "valid_decoded_any_marker": 0,
         "valid_under_4k": 0,
         "valid_bytes": [],
         "invalid_examples": [],
@@ -161,13 +163,20 @@ def audit_pack(pack_path: str, exp_w: int, exp_h: int, exp_fmt: str) -> Dict:
 
             if norm_fmt == "MJPG":
                 is_soi, is_eoi = check_jpeg_markers(payload)
+                n_soi = payload.count(b"\xff\xd8")
+                n_eoi = payload.count(b"\xff\xd9")
                 if not is_soi:
                     stats["bad_soi"] += 1
                     reasons.append("bad_soi")
                 if not is_eoi:
                     stats["bad_eoi"] += 1
                     reasons.append("bad_eoi")
-                if not reasons:
+                if n_soi > 1 or n_eoi > 1:
+                    stats["multi_frame_buffers"] += 1
+                    reasons.append(f"multi_frame(soi={n_soi},eoi={n_eoi})")
+                # Check decode even on multi-frame buffers solely to track raw imdecode success.
+                hard_bad = [x for x in reasons if not x.startswith("multi_frame(")]
+                if not hard_bad:
                     arr = np.frombuffer(payload, dtype=np.uint8)
                     img = cv2.imdecode(arr, cv2.IMREAD_COLOR)
                     if img is None:
@@ -178,6 +187,8 @@ def audit_pack(pack_path: str, exp_w: int, exp_h: int, exp_fmt: str) -> Dict:
                         if (exp_w > 0 and iw != exp_w) or (exp_h > 0 and ih != exp_h):
                             stats["wrong_dimensions"] += 1
                             reasons.append(f"wrong_dim({iw}x{ih})")
+                        else:
+                            stats["valid_decoded_any_marker"] += 1
             elif norm_fmt == "YUYV":
                 min_bytes = exp_w * exp_h * 2
                 if bytes_used < min_bytes:
@@ -292,12 +303,13 @@ def write_summary_md(path: str, report: Dict) -> None:
         lines.append("- Not provided (raw-only mode: **cannot claim valid decoded FPS**).")
     else:
         lines.extend([
-            f"- **Pack records**: {p['records']} | **`valid_decoded`**: {p['valid_decoded']} | **Ratio**: {report['valid_decoded_ratio']:.4f}",
+            f"- **Pack records**: {p['records']} | **`valid_decoded` (clean single-frame)**: {p['valid_decoded']} | **Ratio**: {report['valid_decoded_ratio']:.4f}",
+            f"- **Raw `imdecode` non-None (incl. merged multi-frame buffers)**: {p['valid_decoded_any_marker']} (do NOT count merged buffers as clean frames)",
             f"- **Valid frames < 4 KiB**: {p['valid_under_4k']} (kept, NOT blindly rejected)",
             f"- **Anomalies**: truncated={p['truncated']}, bad_magic={p['bad_magic']}, crc_bad={p['crc_bad']}, "
             f"v4l2_err={p['v4l2_error_flags']}, bytes_overflow={p['bytes_overflow']}, "
-            f"bad_soi={p['bad_soi']}, bad_eoi={p['bad_eoi']}, decode_fail={p['decode_fail']}, "
-            f"wrong_dim={p['wrong_dimensions']}, bad_yuyv_size={p['bad_yuyv_size']}",
+            f"bad_soi={p['bad_soi']}, bad_eoi={p['bad_eoi']}, multi_frame={p['multi_frame_buffers']}, "
+            f"decode_fail={p['decode_fail']}, wrong_dim={p['wrong_dimensions']}, bad_yuyv_size={p['bad_yuyv_size']}",
         ])
         if report["valid_fps_label"]:
             lines.append(f"- **Valid FPS**: {report['valid_fps']:.2f} ({report['valid_fps_label']})")
@@ -519,11 +531,12 @@ def main() -> int:
           f"drv_miss={driver_seq_missing} q_drop={report['queue_drop_oldest']} "
           f"p99_ms={dq_dist['p99'] if dq_dist['p99'] is not None else 'NA'} (N={dq_dist['n']})")
     if pack_audit is not None:
-        print(f"[PACK] records={pack_audit['records']} valid={pack_audit['valid_decoded']} "
-              f"ratio={valid_ratio:.4f} valid_under_4k={pack_audit['valid_under_4k']} "
-              f"crc_bad={pack_audit['crc_bad']} bad_soi={pack_audit['bad_soi']} "
-              f"bad_eoi={pack_audit['bad_eoi']} decode_fail={pack_audit['decode_fail']} "
-              f"wrong_dim={pack_audit['wrong_dimensions']}")
+        print(f"[PACK] records={pack_audit['records']} valid_single={pack_audit['valid_decoded']} "
+              f"ratio={valid_ratio:.4f} imdecode_incl_merged={pack_audit['valid_decoded_any_marker']} "
+              f"valid_under_4k={pack_audit['valid_under_4k']} crc_bad={pack_audit['crc_bad']} "
+              f"bad_soi={pack_audit['bad_soi']} bad_eoi={pack_audit['bad_eoi']} "
+              f"multi_frame={pack_audit['multi_frame_buffers']} "
+              f"decode_fail={pack_audit['decode_fail']} wrong_dim={pack_audit['wrong_dimensions']}")
     if fail_reasons:
         print(f"[FAIL REASONS] {', '.join(fail_reasons)}", file=sys.stderr)
         return 1

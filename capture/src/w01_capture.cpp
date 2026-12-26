@@ -787,11 +787,11 @@ public:
         return evicted;
     }
 
-    // Copies frame into consumer-owned buffer (so slot stays bounded & lock hold is tiny).
+    // Blocks until a frame arrives or stop is requested and queue is drained.
     bool pop_wait(sip::FrameRecord& rec_out, std::vector<uint8_t>& buf_out,
                   uint32_t& len_out, bool& save_out) {
         std::unique_lock<std::mutex> lk(mu_);
-        cv_.wait_for(lk, std::chrono::milliseconds(50), [this]() {
+        cv_.wait(lk, [this]() {
             return count_ > 0 || stop_;
         });
         if (count_ == 0) return false;
@@ -994,6 +994,7 @@ int main(int argc, char* argv[]) {
     if (!dev.request_and_mmap(cfg.bufs)) {
         return 1;
     }
+    const size_t buf_count = dev.buffer_count();
 
     AsyncCsvWriter csv(cfg.run_id, cfg.source, 65536);
     if (!csv.open(cfg.csv_out)) {
@@ -1280,6 +1281,11 @@ int main(int argc, char* argv[]) {
         exit_reason = "logger_dropped";
         exit_code = 5;
     }
+    const uint64_t accounted = consumed.load() + queue_drop_oldest.load() + shutdown_unconsumed.load();
+    if (exit_code == 0 && (accounted != raw_dequeued || csv.rows_written() != raw_dequeued)) {
+        exit_reason = "accounting_mismatch";
+        exit_code = 5;
+    }
 
     double wall_s = static_cast<double>(t_cap_end_ns - t_start_ns) / 1e9;
     double proc_utime = timeval_to_sec(ru1.ru_utime) - timeval_to_sec(ru0.ru_utime);
@@ -1302,7 +1308,7 @@ int main(int argc, char* argv[]) {
        << "  \"act_stride\": " << dev.stride() << ",\n"
        << "  \"act_sizeimage\": " << dev.sizeimage() << ",\n"
        << "  \"neg_fps\": " << dev.neg_fps() << ",\n"
-       << "  \"buf_count\": " << dev.buffer_count() << ",\n"
+       << "  \"buf_count\": " << buf_count << ",\n"
        << "  \"queue_cap\": " << (use_queue ? cfg.queue_cap : 0U) << ",\n"
        << "  \"queue_max_depth\": " << (use_queue ? pool.max_depth() : 0U) << ",\n"
        << "  \"save_every\": " << (save_pack ? cfg.save_every : 0U) << ",\n"
