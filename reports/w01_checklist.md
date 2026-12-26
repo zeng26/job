@@ -15,10 +15,10 @@
   完成标志：保存 `data/runs/probe_*/` 设备清单、支持格式、控制项与实际协商格式。  
   证据路径：`data/runs/probe_20261226_150822/probe.txt`（DV20 busid `7-2` → `/dev/video0`）
 
-- [ ] **12/29（2h）｜源码跟读与生命周期图**  
+- [x] **12/29（2h）｜源码跟读与生命周期图**（已于 2026-12-26 整理完成；口述复练仍建议过一遍）  
   跟读 `capture/src/w01_capture.cpp` 从 `open` → `QUERYCAP` → `G_FMT`/`S_FMT` → `REQBUFS`/`QUERYBUF`/`mmap` → `QBUF` → `STREAMON` → `poll`/`DQBUF`/`QBUF` → `STREAMOFF` → `munmap`/`REQBUFS(0)`/`close`。  
   完成标志：画出一张缓冲区所有权（驱动 ↔ 应用）生命周期图。  
-  证据路径：
+  证据路径：`reports/w01_v4l2_lifecycle_walkthrough.md`
 
 - [x] **12/30（2h）｜时间戳与标志位手查**（已于 2026-12-26 提前验证，`clock_id=monotonic`、`stamp_kind=driver_soe`、`v4l2_flags=0x12001`）  
   运行短采集：`bash bench/w01_run.sh --profile smoke --dev /dev/video0 --duration 5`（至少 100 帧）。  
@@ -26,16 +26,16 @@
   完成标志：能解释 `driver_ns` 与 `dq_ns` 的差值以及驱动时间戳来源（SOE/EOF/COPY）。  
   证据路径：`data/runs/ab_mjpg_640x480_25fps/`、`data/runs/w01_smoke_20261226_151107/`、`reports/w01_dv20_and_backpressure_20261226.md`
 
-- [ ] **12/31（2h）｜10 分钟单路采集基线**  
-  关闭网络转发与推理，执行：`bash bench/w01_run.sh --profile baseline10m --dev /dev/video0 --fmt MJPG --width 640 --height 480 --fps 30`。  
+- [x] **12/31（2h）｜10 分钟单路采集基线**（低照度 `lum~22` 已于 2026-12-26 完成；亮帧 `lum~100` 与 `save-every 0` 纯零 I/O 对照待补）  
+  关闭网络转发与推理，执行：`bash bench/w01_run.sh --profile baseline10m --dev /dev/video0 --fmt MJPG --width 640 --height 480 --fps 25`。  
   （可选补一组纯零 I/O：`--save-every 0`，用于对比异步存盘开销。）  
   完成标志：原始 CSV、`.mjpgpack`、`run_manifest.json`、退出码齐全，`raw_dequeued` 与 `valid_decoded` 双口径对账完成。  
-  证据路径：
+  证据路径：`data/runs/w01_baseline10m_20261226/`（`15,972/15,973 = 99.99%`、`drv_miss=0`、`q_drop=0`、`rc=0/0`）、`reports/w01_baseline10m_20261226.md`
 
-- [ ] **01/01（2h）｜间隔分布与跳号统计**  
+- [x] **01/01（2h）｜间隔分布与跳号统计**（已于 2026-12-26 基于 `w01_baseline10m_20261226` 完成）  
   检查 `w01_analyze.py` 生成的 `analysis/summary.json`、`analysis/summary.md`、`analysis/dq_interval_hist.png` 与 `analysis/timeline.png`。  
   完成标志：得到相邻出队间隔分布图、平均 FPS、P50/P95/P99（明确 `N`）、序号跳变次数。  
-  证据路径：
+  证据路径：`data/runs/w01_baseline10m_20261226/analysis/`（`N=15,972`、`raw_dq_fps=26.62`、`P50=30.39 ms`、`P95=63.48 ms`、`P99=63.84 ms`、`Max=98.82 ms`）
 
 - [ ] **01/02（4h）｜慢消费 vs 驱动阻塞对照 + C++ 练习**（20 s 暗帧实机对照已完成，亮帧 60 s 与 RAII/移动语义练习待补）  
   1. `bash bench/w01_run.sh --profile slow-consumer --dev /dev/video0 --fmt MJPG --width 640 --height 480 --fps 25 --duration 60 --consumer-delay-ms 50`  
@@ -51,8 +51,8 @@
 
 ## W01 验收自检
 
-- [ ] 10 分钟原始 CSV 与 `run_manifest.json` 齐全，退出码为 0。
-- [ ] 同时报告 `raw_dequeued` 与 `valid_decoded`（非仅凭文件字节数）。
-- [ ] 有一张间隔分布图与明确 sample 数 `N` 的 P99。
-- [ ] 有一次慢消费 / 断流复盘，能区分 `driver_seq_missing` 与 `queue_drop_oldest`。
-- [ ] 记录清楚哪些是在 WSL2 UVC 上测得的，哪些尚未在 i.MX6ULL 上复核。
+- [x] 10 分钟原始 CSV 与 `run_manifest.json` 齐全，退出码为 0。（注：`lum~22` 条件，亮帧待补）
+- [x] 同时报告 `raw_dequeued` 与 `valid_decoded`（非仅凭文件字节数）。
+- [x] 有一张间隔分布图与明确 sample 数 `N` 的 P99。
+- [x] 有一次慢消费 / 断流复盘，能区分 `driver_seq_missing` 与 `queue_drop_oldest`。（`slow-consumer` vs `inline-stall` 20 s 实机对照已完成）
+- [x] 记录清楚哪些是在 WSL2 UVC 上测得的，哪些尚未在 i.MX6ULL 上复核。
