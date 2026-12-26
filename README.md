@@ -54,18 +54,18 @@ bash bench/w01_env_probe.sh /dev/video0
 ### 3. 跑 W01 实验（严格不吞错误）
 
 ```bash
-# 10 秒冒烟（建议每次先跑，默认每帧保存 .mjpgpack 并全量解码审计）
-bash bench/w01_run.sh --profile smoke --dev /dev/video0 --fmt MJPG --width 640 --height 480 --fps 30
+# 10 秒冒烟（推荐先用已实测亮帧 100% 干净的 640x480@25 或 480x320@30；DV20 640x480@30 在 WSL usbipd 亮帧下会出现多帧粘连）
+bash bench/w01_run.sh --profile smoke --dev /dev/video0 --fmt MJPG --width 640 --height 480 --fps 25
 
 # 12/31: 10 分钟基线（无网络/无推理；默认 --save-every 1 保存全部原始帧做全量 OpenCV 解码）
 # 若只想测纯零 I/O 基线，可加 --save-every 0；若想省盘，可加 --save-every 10
-bash bench/w01_run.sh --profile baseline10m --dev /dev/video0 --fmt MJPG --width 640 --height 480 --fps 30
+bash bench/w01_run.sh --profile baseline10m --dev /dev/video0 --fmt MJPG --width 640 --height 480 --fps 25
 
 # 01/02: 慢消费对照（有界队列 DropOldest -> 预期出现 queue_drop_oldest，驱动缺口维持低位）
-bash bench/w01_run.sh --profile slow-consumer --dev /dev/video0 --duration 60 --consumer-delay-ms 50
+bash bench/w01_run.sh --profile slow-consumer --dev /dev/video0 --fmt MJPG --width 640 --height 480 --fps 25 --duration 60 --consumer-delay-ms 50
 
 # 01/02: 采集线程阻塞对照（阻塞 DQBUF/QBUF -> 预期出现 driver_seq_missing，队列淘汰为 0）
-bash bench/w01_run.sh --profile inline-stall --dev /dev/video0 --duration 60 --inline-delay-ms 50
+bash bench/w01_run.sh --profile inline-stall --dev /dev/video0 --fmt MJPG --width 640 --height 480 --fps 25 --duration 60 --inline-delay-ms 50
 ```
 
 > 若只想单独重跑分析/绘图：
@@ -73,11 +73,11 @@ bash bench/w01_run.sh --profile inline-stall --dev /dev/video0 --duration 60 --i
 
 ## 已知红线与审计口径（源自 `status_audit_20261123_frame_validity.md`）
 
-1. **驱动出队帧 ≠ 有效解码帧**：必须分别报告 `raw_dequeued` 与 `valid_decoded`（SOI/EOI + `cv2.imdecode` + 分辨率 + `V4L2_BUF_FLAG_ERROR` + `bytes_used <= buf_length`）。
+1. **驱动出队帧 ≠ 有效解码帧**：必须分别报告 `raw_dequeued` 与 `valid_decoded`（SOI/EOI + 单帧无粘连 `multi_frame_buffers` + `cv2.imdecode` + 分辨率 + `V4L2_BUF_FLAG_ERROR` + `bytes_used <= buf_length`）。
 2. **禁止仅用 4 KiB 阈值判坏帧**：极高压缩率合法帧可能小于 4 KiB，必须结合标记位与真实解码判定。
-3. **禁止吞错或假返回 0**：连续 poll 超时、未达最小帧数、异常退出、解码率不达标均返回非零退出码；脚本禁用 `|| true`。
+3. **禁止吞错或假返回 0**：连续 poll 超时、未达最小帧数、异常退出、解码率不达标、账本不闭合均返回非零退出码；脚本禁用 `|| true`。
 4. **统计口径统一**：P99 使用排序后第 `ceil(0.99 × N)` 个样本并打印 `N`；`CLOCK_MONOTONIC` 与驱动时间戳分列记录。
-5. **DV20 `VIDIOC_S_FMT` 保护**：默认先 `VIDIOC_G_FMT`，已匹配目标格式则跳过重复 `S_FMT`（可用 `--force-s-fmt` 强制）。
+5. **DV20 实测注意点**：默认先 `VIDIOC_G_FMT` 跳过重复 `S_FMT`；亮帧下 `640x480@30` 会出现多帧拼接，推荐基线用 `640x480@25` 或 `480x320@30`；详见 [w01_dv20_and_backpressure_20261226.md](reports/w01_dv20_and_backpressure_20261226.md)。
 
 ## 局限与后续
 
