@@ -54,9 +54,22 @@ ament_target_dependencies(pair_diagnostics_node
   stereo_imu_msgs
 )
 
+add_executable(w17_qos_bench_node src/w17_qos_bench_node.cpp)
+target_include_directories(w17_qos_bench_node PRIVATE
+  "${CMAKE_CURRENT_SOURCE_DIR}/include"
+  "${SIP_ROOT}/capture/include"
+  ${OpenCV_INCLUDE_DIRS}
+)
+target_link_libraries(w17_qos_bench_node ${OpenCV_LIBS})
+ament_target_dependencies(w17_qos_bench_node
+  rclcpp
+  sensor_msgs
+)
+
 install(TARGETS
   dataset_publisher_node
   pair_diagnostics_node
+  w17_qos_bench_node
   DESTINATION lib/${PROJECT_NAME}
 )
 
