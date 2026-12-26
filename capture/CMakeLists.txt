@@ -10,3 +10,17 @@ target_compile_options(w01_capture PRIVATE
     -Wshadow
     -Wconversion
 )
+
+if(BUILD_TESTS)
+    add_executable(test_buffer_manager tests/test_buffer_manager.cpp)
+    target_include_directories(test_buffer_manager PRIVATE include)
+    target_link_libraries(test_buffer_manager PRIVATE Threads::Threads)
+    target_compile_options(test_buffer_manager PRIVATE
+        -Wall
+        -Wextra
+        -Wpedantic
+        -Wshadow
+        -Wconversion
+    )
+    add_test(NAME test_buffer_manager COMMAND test_buffer_manager)
+endif()
